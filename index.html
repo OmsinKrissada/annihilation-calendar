@@ -16,14 +16,15 @@
   .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px }
   article {
     --accent: #00d6ce; --fill: #007977;
-    display: flex; flex-direction: column; padding: 24px 26px 16px;
+    display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0;
+    padding: 24px 26px 16px;
     background: #1b181f; border: 1px solid #36323c; border-radius: 12px;
   }
   article + article { --accent: #d354ff; --fill: #9220c4 }
   h2 { display: flex; align-items: center; gap: 10px; font: 20px/1.5 Monocraft, monospace; margin: 0 0 8px }
   svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
   h2 svg { width: 24px; height: 24px; flex: none; color: var(--accent) }
-  article p { flex: 1; margin-bottom: 22px }
+  article p { margin-bottom: 22px }
   a { color: inherit; text-underline-offset: 3px }
   .subscribe, button, summary { cursor: pointer }
   .subscribe {
@@ -38,7 +39,8 @@
   button svg { vertical-align: -3px; margin-right: 5px }
   button:hover, summary:hover { text-decoration: underline }
   :focus-visible { outline: 3px solid white; outline-offset: 5px }
-  details { margin: 24px 0 18px; padding: 6px 0 22px; border-bottom: 1px solid #36323c }
+  .refresh { margin-top: 20px; font-size: 15px }
+  details { margin: 12px 0 18px; padding: 6px 0 22px; border-bottom: 1px solid #36323c }
   summary { font-weight: 600 }
   details p { margin-top: 12px }
   footer { color: #bbaebc; font-size: 14px }
@@ -95,12 +97,13 @@
       <div class="url"><a href="./annihilation.ics">./annihilation.ics</a><button hidden aria-live="polite"><svg width="16" height="16" aria-hidden="true"><use href="#copy"/></svg><span>Copy URL</span></button></div>
     </article>
   </div>
+  <p class="refresh">The probe checks Wynncraft every two minutes. Your calendar app controls how often it refreshes, so changes may arrive late.</p>
   <details>
     <summary>What if my calendar doesn’t open or warns about an insecure connection?</summary>
-    <p>Cancel any insecure connection prompt. Copy the feed URL and check that it starts with https://. In your calendar app, look for “Subscribe from web” or “From URL”, paste the link and confirm. Importing an ICS file once won’t give you updates.</p>
-    <p>The probe checks Wynncraft every two minutes. Your calendar app controls how often it refreshes, so changes may arrive late.</p>
+    <p>Copy the feed URL and check that it starts with https://. In your calendar app, look for “Subscribe from web” or “From URL”, paste the link and confirm.</p>
+    <p>Importing an ICS file once won’t give you updates.</p>
   </details>
-  <footer>Unofficial fan project</footer>
+  <footer>Unofficial fan project · Not affiliated with Wynncraft</footer>
 </main>
 <script>
   const scheme = location.protocol === 'https:' ? 'webcals:' : 'webcal:';

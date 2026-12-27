@@ -58,10 +58,10 @@ func TestPredictionCalendar(t *testing.T) {
 	event.Start = start.Add(2 * time.Hour)
 	event.FirstSeen = start.Add(time.Hour)
 	confirmed := renderCalendar([]calendarEvent{event})
-	for _, value := range []string{"STATUS:TENTATIVE", "SEQUENCE:0", "SUMMARY:Wynncraft - Prelude to Annihilation (Predicted)", "DTSTART:20261227T091400Z", "UID:" + event.UID} {
+	for _, value := range []string{"STATUS:TENTATIVE", "SEQUENCE:0", "SUMMARY:Prelude to Annihilation - Wynncraft (Predicted)", "DTSTART:20261227T091400Z", "UID:" + event.UID} {
 		require.Contains(t, predicted, value)
 	}
-	for _, value := range []string{"STATUS:CONFIRMED", "SEQUENCE:1", "DTSTART:20261227T111400Z", "UID:" + event.UID} {
+	for _, value := range []string{"STATUS:CONFIRMED", "SEQUENCE:1", "SUMMARY:Prelude to Annihilation - Wynncraft", "DTSTART:20261227T111400Z", "UID:" + event.UID} {
 		require.Contains(t, confirmed, value)
 	}
 	require.NotContains(t, confirmed, "(Predicted)")

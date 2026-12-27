@@ -97,7 +97,7 @@ func renderCalendar(events []calendarEvent) string {
 		uid := e.UID
 		sequence := 0
 		status := "CONFIRMED"
-		summary := "Wynncraft - Prelude to Annihilation"
+		summary := "Prelude to Annihilation - Wynncraft"
 		if uid == "" {
 			uid = fmt.Sprintf("annihilation-%d-%09d@wynncraft-probe", e.Start.Unix(), e.Start.Nanosecond())
 		} else if !e.Tentative {
