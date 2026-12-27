@@ -84,6 +84,20 @@ spec:
 #     - host: calendar.example.com
 #       http:
 #         paths:
+#           - path: /
+#             pathType: Exact
+#             backend:
+#               service:
+#                 name: annihilation-probe
+#                 port:
+#                   number: 80
+#           - path: /assets/
+#             pathType: Prefix
+#             backend:
+#               service:
+#                 name: annihilation-probe
+#                 port:
+#                   number: 80
 #           - path: /annihilation.ics
 #             pathType: Exact
 #             backend:
