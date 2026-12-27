@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestFetchSchedule(t *testing.T) {
@@ -30,19 +32,17 @@ func TestFetchSchedule(t *testing.T) {
 			}))
 			defer server.Close()
 			got, status, err := fetchSchedule(context.Background(), server.Client(), server.URL)
-			if status != tc.status || (err != nil) != tc.wantErr {
-				t.Fatalf("status=%d err=%v", status, err)
-			}
+			require.Equal(t, tc.status, status)
 			if tc.wantErr {
+				require.Error(t, err)
 				return
 			}
+			require.NoError(t, err)
 			value := ""
 			if got != nil {
 				value = got.UTC().Format(time.RFC3339)
 			}
-			if value != tc.want {
-				t.Fatalf("got %q, want %q", value, tc.want)
-			}
+			require.Equal(t, tc.want, value)
 		})
 	}
 }
@@ -63,22 +63,12 @@ func TestRenderCalendar(t *testing.T) {
 		"END:VEVENT",
 		"END:VCALENDAR",
 	} {
-		if !strings.Contains(got, line) {
-			t.Fatalf("missing %q", line)
-		}
+		require.Contains(t, got, line)
 	}
-	if strings.Contains(strings.ReplaceAll(got, "\r\n", ""), "\n") {
-		t.Fatal("calendar contains a bare LF")
-	}
+	require.NotContains(t, strings.ReplaceAll(got, "\r\n", ""), "\n")
 	for _, line := range strings.Split(got, "\r\n") {
-		if len(line) > 75 {
-			t.Fatalf("line exceeds 75 octets: %q", line)
-		}
+		require.LessOrEqual(t, len(line), 75, "%q", line)
 	}
-	if strings.Contains(renderCalendar(nil), "BEGIN:VEVENT") {
-		t.Fatal("empty feed unexpectedly contains event")
-	}
-	if got != renderCalendar([]calendarEvent{event}) {
-		t.Fatal("calendar is not stable")
-	}
+	require.NotContains(t, renderCalendar(nil), "BEGIN:VEVENT")
+	require.Equal(t, got, renderCalendar([]calendarEvent{event}))
 }

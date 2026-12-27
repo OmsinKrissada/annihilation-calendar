@@ -7,6 +7,8 @@ import (
 	"log"
 	"sort"
 	"time"
+
+	"annihilation-probe/internal/store"
 )
 
 const (
@@ -50,21 +52,6 @@ func nextPrediction(starts []time.Time, now time.Time) (time.Time, bool) {
 	return next, true
 }
 
-func initDB(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS annihilation_events (
-			starts_at     TIMESTAMPTZ PRIMARY KEY,
-			first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-		);
-		ALTER TABLE annihilation_events
-			ADD COLUMN IF NOT EXISTS tentative BOOLEAN NOT NULL DEFAULT FALSE,
-			ADD COLUMN IF NOT EXISTS calendar_uid TEXT;
-		CREATE UNIQUE INDEX IF NOT EXISTS annihilation_one_tentative
-			ON annihilation_events (tentative) WHERE tentative;
-	`)
-	return err
-}
-
 // Update confirmed history and the single outstanding forecast atomically.
 // Existing confirmed rows keep their original calendar UIDs after migration.
 func syncEvents(ctx context.Context, db *sql.DB, schedule *time.Time, now time.Time) error {
@@ -73,42 +60,33 @@ func syncEvents(ctx context.Context, db *sql.DB, schedule *time.Time, now time.T
 		return err
 	}
 	defer tx.Rollback()
+	queries := store.New(tx)
 
 	confirmedStatus := ""
 	if schedule != nil {
-		var known bool
-		if err := tx.QueryRowContext(ctx, `
-			SELECT EXISTS (SELECT 1 FROM annihilation_events
-				WHERE starts_at = $1 AND NOT tentative)
-		`, schedule.UTC()).Scan(&known); err != nil {
+		known, err := queries.IsConfirmed(ctx, schedule.UTC())
+		if err != nil {
 			return err
 		}
 		confirmedStatus = "already-known"
 		if !known {
 			// An official start within the matching window replaces the guess,
 			// preserving its calendar UID and incrementing its ICS sequence.
-			result, err := tx.ExecContext(ctx, `
-				UPDATE annihilation_events
-				SET starts_at = $1, tentative = FALSE, first_seen_at = NOW()
-				WHERE tentative AND starts_at BETWEEN $2 AND $3
-			`, schedule.UTC(), schedule.Add(-predictionWindow), schedule.Add(predictionWindow))
-			if err != nil {
-				return err
-			}
-			n, err := result.RowsAffected()
+			n, err := queries.ConfirmPrediction(ctx, store.ConfirmPredictionParams{
+				Actual:   schedule.UTC(),
+				Earliest: schedule.Add(-predictionWindow),
+				Latest:   schedule.Add(predictionWindow),
+			})
 			if err != nil {
 				return err
 			}
 			confirmedStatus = "prediction-confirmed"
 			if n == 0 {
 				// A forecast too far from the official time is not the same run.
-				if _, err := tx.ExecContext(ctx, `DELETE FROM annihilation_events WHERE tentative`); err != nil {
+				if err := queries.DeletePrediction(ctx); err != nil {
 					return err
 				}
-				if _, err := tx.ExecContext(ctx, `
-					INSERT INTO annihilation_events (starts_at)
-					VALUES ($1) ON CONFLICT (starts_at) DO NOTHING
-				`, schedule.UTC()); err != nil {
+				if err := queries.InsertConfirmed(ctx, schedule.UTC()); err != nil {
 					return err
 				}
 				confirmedStatus = "new"
@@ -117,53 +95,26 @@ func syncEvents(ctx context.Context, db *sql.DB, schedule *time.Time, now time.T
 	}
 
 	// Allow a late confirmation for up to 24 hours after the predicted start.
-	expired, err := tx.ExecContext(ctx, `
-		DELETE FROM annihilation_events WHERE tentative AND starts_at < $1
-	`, now.Add(-predictionWindow))
-	if err != nil {
-		return err
-	}
-	expiredCount, err := expired.RowsAffected()
+	expiredCount, err := queries.ExpirePrediction(ctx, now.Add(-predictionWindow))
 	if err != nil {
 		return err
 	}
 
-	var pending bool
-	if err := tx.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM annihilation_events WHERE tentative)
-	`).Scan(&pending); err != nil {
+	pending, err := queries.HasPrediction(ctx)
+	if err != nil {
 		return err
 	}
 
 	var forecast time.Time
 	if !pending {
-		rows, err := tx.QueryContext(ctx, `
-			SELECT starts_at FROM annihilation_events WHERE NOT tentative
-			ORDER BY starts_at DESC LIMIT $1
-		`, historyLimit)
+		starts, err := queries.RecentStarts(ctx, historyLimit)
 		if err != nil {
-			return err
-		}
-		var starts []time.Time
-		for rows.Next() {
-			var start time.Time
-			if err := rows.Scan(&start); err != nil {
-				rows.Close()
-				return err
-			}
-			starts = append(starts, start)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
 			return err
 		}
 		if next, ok := nextPrediction(starts, now); ok {
 			forecast = next
 			uid := fmt.Sprintf("annihilation-estimate-%d@wynncraft-probe", next.Unix())
-			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO annihilation_events (starts_at, tentative, calendar_uid)
-				VALUES ($1, TRUE, $2)
-			`, next, uid); err != nil {
+			if err := queries.InsertPrediction(ctx, store.InsertPredictionParams{StartsAt: next, UID: uid}); err != nil {
 				return err
 			}
 		}

@@ -1,0 +1,11 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: events.sql
+    gen:
+      go:
+        package: store
+        out: internal/store
+        omit_unused_structs: true
+        initialisms: ["id", "uid"]

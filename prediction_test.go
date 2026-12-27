@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestEstimatePeriod(t *testing.T) {
@@ -31,24 +33,21 @@ func TestEstimatePeriod(t *testing.T) {
 			for _, offset := range tc.offsets {
 				starts = append(starts, base.Add(offset))
 			}
-			if got := estimatePeriod(starts); got != tc.want {
-				t.Fatalf("period = %s, want %s", got, tc.want)
-			}
+			require.Equal(t, tc.want, estimatePeriod(starts))
 		})
 	}
 }
 
 func TestNextPrediction(t *testing.T) {
 	base := time.Date(2026, 12, 27, 9, 14, 0, 0, time.UTC)
-	if _, ok := nextPrediction(nil, base); ok {
-		t.Fatal("forecast without confirmed history")
-	}
-	if next, ok := nextPrediction([]time.Time{base}, base); !ok || !next.Equal(base.Add(72*time.Hour)) {
-		t.Fatalf("first forecast = %s", next)
-	}
-	if next, ok := nextPrediction([]time.Time{base}, base.Add(169*time.Hour)); !ok || !next.Equal(base.Add(216*time.Hour)) {
-		t.Fatalf("forecast after missed cycles = %s", next)
-	}
+	_, ok := nextPrediction(nil, base)
+	require.False(t, ok)
+	next, ok := nextPrediction([]time.Time{base}, base)
+	require.True(t, ok)
+	require.Equal(t, base.Add(72*time.Hour), next)
+	next, ok = nextPrediction([]time.Time{base}, base.Add(169*time.Hour))
+	require.True(t, ok)
+	require.Equal(t, base.Add(216*time.Hour), next)
 }
 
 func TestPredictionCalendar(t *testing.T) {
@@ -60,31 +59,28 @@ func TestPredictionCalendar(t *testing.T) {
 	event.FirstSeen = start.Add(time.Hour)
 	confirmed := renderCalendar([]calendarEvent{event})
 	for _, value := range []string{"STATUS:TENTATIVE", "SEQUENCE:0", "SUMMARY:Wynncraft - Prelude to Annihilation (Predicted)", "DTSTART:20261227T091400Z", "UID:" + event.UID} {
-		if !strings.Contains(predicted, value) {
-			t.Fatalf("predicted VEVENT lacks %q", value)
-		}
+		require.Contains(t, predicted, value)
 	}
 	for _, value := range []string{"STATUS:CONFIRMED", "SEQUENCE:1", "DTSTART:20261227T111400Z", "UID:" + event.UID} {
-		if !strings.Contains(confirmed, value) {
-			t.Fatalf("confirmed VEVENT lacks %q", value)
-		}
+		require.Contains(t, confirmed, value)
 	}
-	if strings.Contains(confirmed, "(Predicted)") {
-		t.Fatal("confirmed event remains labeled predicted")
-	}
+	require.NotContains(t, confirmed, "(Predicted)")
 }
 
 // Run with TEST_DATABASE_URL pointing to a PostgreSQL database where the test
 // user can create a temporary schema. Never points at DATABASE_URL by default.
 func TestPredictionPostgres(t *testing.T) {
+	t.Run("fresh", func(t *testing.T) { testPredictionPostgres(t, false) })
+	t.Run("upgrade", func(t *testing.T) { testPredictionPostgres(t, true) })
+}
+
+func testPredictionPostgres(t *testing.T, legacy bool) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
 	db, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
@@ -94,73 +90,64 @@ func TestPredictionPostgres(t *testing.T) {
 	schema := fmt.Sprintf("probe_test_%d", time.Now().UnixNano())
 	exec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.ExecContext(ctx, q, args...); err != nil {
-			t.Fatal(err)
-		}
+		_, err := db.ExecContext(ctx, q, args...)
+		require.NoError(t, err)
 	}
 	exec("CREATE SCHEMA " + schema)
 	defer db.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
 	exec("SET search_path TO " + schema)
 
-	// Simulate an existing installation created by the original probe.
-	exec(`CREATE TABLE annihilation_events (
+	if legacy {
+		// Simulate an existing installation created by the original probe.
+		exec(`CREATE TABLE annihilation_events (
 		starts_at TIMESTAMPTZ PRIMARY KEY,
 		first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	)`)
+	} else {
+		require.NoError(t, initDB(ctx, db))
+	}
 	base := time.Date(2026, 12, 27, 9, 14, 0, 0, time.UTC)
 	exec("INSERT INTO annihilation_events (starts_at) VALUES ($1)", base)
 	for i := 0; i < 2; i++ {
-		if err := initDB(ctx, db); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, initDB(ctx, db))
 	}
 
 	sync := func(schedule *time.Time, now time.Time) {
 		t.Helper()
-		if err := syncEvents(ctx, db, schedule, now); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, syncEvents(ctx, db, schedule, now))
 	}
 	pending := func() (time.Time, string) {
 		t.Helper()
 		var start time.Time
 		var uid string
-		if err := db.QueryRowContext(ctx, "SELECT starts_at, calendar_uid FROM annihilation_events WHERE tentative").Scan(&start, &uid); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, db.QueryRowContext(ctx, "SELECT starts_at, calendar_uid FROM annihilation_events WHERE tentative").Scan(&start, &uid))
 		return start, uid
 	}
 	count := func(wantConfirmed, wantTentative int) {
 		t.Helper()
 		var c, p int
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FILTER (WHERE NOT tentative), COUNT(*) FILTER (WHERE tentative) FROM annihilation_events").Scan(&c, &p); err != nil {
-			t.Fatal(err)
-		}
-		if c != wantConfirmed || p != wantTentative {
-			t.Fatalf("counts confirmed=%d tentative=%d; want %d and %d", c, p, wantConfirmed, wantTentative)
-		}
+		require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FILTER (WHERE NOT tentative), COUNT(*) FILTER (WHERE tentative) FROM annihilation_events").Scan(&c, &p))
+		require.Equal(t, wantConfirmed, c)
+		require.Equal(t, wantTentative, p)
 	}
 	feed := func() string {
 		t.Helper()
 		w := httptest.NewRecorder()
 		calendarHandler(db)(w, httptest.NewRequest("GET", "/annihilation.ics", nil))
-		if w.Code != http.StatusOK {
-			t.Fatalf("calendar status %d: %s", w.Code, w.Body.String())
-		}
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		return w.Body.String()
 	}
 
 	sync(nil, base.Add(time.Hour))
 	count(1, 1)
 	first, uid := pending()
-	if uid == "" || !first.Equal(base.Add(72*time.Hour)) {
-		t.Fatalf("unexpected first forecast: %s %q", first, uid)
-	}
+	require.NotEmpty(t, uid)
+	require.Equal(t, base.Add(72*time.Hour), first.UTC())
 	before := feed()
 	originalUID := fmt.Sprintf("UID:annihilation-%d-%09d@wynncraft-probe", base.Unix(), base.Nanosecond())
-	if !strings.Contains(before, originalUID) || !strings.Contains(before, "UID:"+uid) || !strings.Contains(before, "STATUS:TENTATIVE") {
-		t.Fatalf("unexpected migrated feed: %s", before)
-	}
+	require.Contains(t, before, originalUID)
+	require.Contains(t, before, "UID:"+uid)
+	require.Contains(t, before, "STATUS:TENTATIVE")
 
 	// Repeated empty polls and repeated confirmed schedules are idempotent.
 	sync(nil, base.Add(2*time.Hour))
@@ -169,38 +156,27 @@ func TestPredictionPostgres(t *testing.T) {
 	sync(&actual, actual.Add(-8*time.Minute))
 	count(2, 1)
 	var linkedUID string
-	if err := db.QueryRowContext(ctx, "SELECT calendar_uid FROM annihilation_events WHERE starts_at = $1 AND NOT tentative", actual).Scan(&linkedUID); err != nil {
-		t.Fatal(err)
-	}
-	if linkedUID != uid {
-		t.Fatalf("confirmation changed UID: %q != %q", linkedUID, uid)
-	}
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT calendar_uid FROM annihilation_events WHERE starts_at = $1 AND NOT tentative", actual).Scan(&linkedUID))
+	require.Equal(t, uid, linkedUID)
 	second, secondUID := pending()
-	if !second.Equal(actual.Add(74*time.Hour)) || secondUID == uid {
-		t.Fatalf("next forecast did not learn new period: %s %q", second, secondUID)
-	}
+	require.Equal(t, actual.Add(74*time.Hour).UTC(), second.UTC())
+	require.NotEqual(t, uid, secondUID)
 	after := feed()
-	if strings.Count(after, "UID:"+uid+"\r\n") != 1 || !strings.Contains(after, "SEQUENCE:1\r\nSTATUS:CONFIRMED") {
-		t.Fatalf("confirmed event missing or duplicated: %s", after)
-	}
+	require.Equal(t, 1, strings.Count(after, "UID:"+uid+"\r\n"))
+	require.Contains(t, after, "SEQUENCE:1\r\nSTATUS:CONFIRMED")
 
 	// A missed estimate is discarded and never counted as confirmed history.
 	sync(nil, second.Add(25*time.Hour))
 	count(2, 1)
 	third, thirdUID := pending()
-	if !third.Equal(second.Add(74*time.Hour)) || thirdUID == secondUID {
-		t.Fatalf("missed forecast did not roll forward: %s", third)
-	}
+	require.Equal(t, second.Add(74*time.Hour).UTC(), third.UTC())
+	require.NotEqual(t, secondUID, thirdUID)
 
 	// A distant official start supersedes rather than reuses the guess.
 	distant := third.Add(30 * time.Hour)
 	sync(&distant, distant.Add(-10*time.Minute))
 	count(3, 1)
 	var distantUID sql.NullString
-	if err := db.QueryRowContext(ctx, "SELECT calendar_uid FROM annihilation_events WHERE starts_at = $1", distant).Scan(&distantUID); err != nil {
-		t.Fatal(err)
-	}
-	if distantUID.Valid {
-		t.Fatalf("distant start reused forecast UID %q", distantUID.String)
-	}
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT calendar_uid FROM annihilation_events WHERE starts_at = $1", distant).Scan(&distantUID))
+	require.False(t, distantUID.Valid)
 }

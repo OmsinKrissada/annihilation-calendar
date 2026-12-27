@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"annihilation-probe/internal/store"
+
 	_ "github.com/lib/pq"
 )
 
@@ -27,12 +29,7 @@ type worldEvent struct {
 	Schedule *time.Time `json:"schedule"`
 }
 
-type calendarEvent struct {
-	Start     time.Time
-	FirstSeen time.Time
-	UID       string
-	Tentative bool
-}
+type calendarEvent = store.ListCalendarEventsRow
 
 // Fetch the official schedule; forecasts are calculated separately.
 func fetchSchedule(ctx context.Context, client *http.Client, url string) (*time.Time, int, error) {
@@ -121,29 +118,8 @@ func calendarHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		rows, err := db.QueryContext(ctx, `
-			SELECT starts_at, first_seen_at, COALESCE(calendar_uid, ''), tentative
-			FROM annihilation_events
-			ORDER BY starts_at
-		`)
+		events, err := store.New(db).ListCalendarEvents(ctx)
 		if err != nil {
-			log.Printf("calendar error=%q", err)
-			http.Error(w, "Calendar unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		defer rows.Close()
-
-		var events []calendarEvent
-		for rows.Next() {
-			var e calendarEvent
-			if err := rows.Scan(&e.Start, &e.FirstSeen, &e.UID, &e.Tentative); err != nil {
-				log.Printf("calendar error=%q", err)
-				http.Error(w, "Calendar unavailable", http.StatusServiceUnavailable)
-				return
-			}
-			events = append(events, e)
-		}
-		if err := rows.Err(); err != nil {
 			log.Printf("calendar error=%q", err)
 			http.Error(w, "Calendar unavailable", http.StatusServiceUnavailable)
 			return
