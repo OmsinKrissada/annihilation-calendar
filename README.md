@@ -21,3 +21,13 @@ go vet ./...
 ```
 
 For integration tests, set `TEST_DATABASE_URL` to a disposable PostgreSQL database where the test role can create schemas.
+
+## Deploy on Kubernetes
+
+Build and push the Docker image, then set its name and tag in `deployment.yaml`. With `DATABASE_URL` set for the deployment, run
+
+```sh
+kubectl create secret generic annihilation-probe --from-literal=DATABASE_URL="$DATABASE_URL"
+kubectl apply -f deployment.yaml
+kubectl rollout status deployment/annihilation-probe
+```

@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: annihilation-probe
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: annihilation-probe
+  template:
+    metadata:
+      labels:
+        app: annihilation-probe
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: OmsinKrissada/annihilation-probe:1.0.0 # don't forget to change version
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: annihilation-probe
+                  key: DATABASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: annihilation-probe
+spec:
+  selector:
+    app: annihilation-probe
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+# ---
+# Uncomment and set your hostname to publish via your ingress controller.
+# Configure HTTPS with your own certificate or certificate manager.
+# apiVersion: networking.k8s.io/v1
+# kind: Ingress
+# metadata:
+#   name: annihilation-probe
+# spec:
+#   ingressClassName: traefik
+#   tls:
+#     - hosts:
+#         - calendar.example.com
+#       secretName: calendar-tls
+#   rules:
+#     - host: calendar.example.com
+#       http:
+#         paths:
+#           - path: /annihilation.ics
+#             pathType: Exact
+#             backend:
+#               service:
+#                 name: annihilation-probe
+#                 port:
+#                   number: 80
