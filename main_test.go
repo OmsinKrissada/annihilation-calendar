@@ -79,10 +79,12 @@ func TestHomePage(t *testing.T) {
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Equal(t, "text/html; charset=utf-8", w.Header().Get("Content-Type"))
-	require.Contains(t, w.Body.String(), `href="/annihilation.ics"`)
-	require.Contains(t, w.Body.String(), `href="/annihilation-confirmed.ics"`)
-
-	require.Contains(t, w.Body.String(), `src="/assets/portal.webp"`)
+	page := w.Body.String()
+	for _, feed := range []string{"annihilation.ics", "annihilation-confirmed.ics"} {
+		require.Equal(t, 2, strings.Count(page, `href="./`+feed+`"`))
+	}
+	require.Contains(t, page, `src="./assets/portal.webp"`)
+	require.Contains(t, page, `url("./assets/monocraft.woff2")`)
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/assets/portal.webp", nil))
 	require.Equal(t, http.StatusOK, w.Code)

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prelude to Annihilation · Wynncraft event calendar</title>
 <style>
-  @font-face { font-family: Monocraft; src: url("/assets/monocraft.woff2") format("woff2"); font-display: swap }
+  @font-face { font-family: Monocraft; src: url("./assets/monocraft.woff2") format("woff2"); font-display: swap }
   * { box-sizing: border-box }
   body { margin: 0; background: #100e13; color: #f5f2f7; font: 16px/1.55 system-ui, sans-serif }
   main { width: min(960px, 92%); margin: auto; padding: 36px 0 }
@@ -54,9 +54,9 @@
 </head>
 <body>
 <main>
-  <h1><img src="/assets/portal.webp" alt="Wynncraft World Event — Prelude to Annihilation"></h1>
+  <h1><img src="./assets/portal.webp" alt="Wynncraft World Event — Prelude to Annihilation"></h1>
   <p class="intro">Choose your calendar</p>
-  <!-- Lucide icons, license in /assets/lucide-LICENSE.txt -->
+  <!-- Lucide icons, license in ./assets/lucide-LICENSE.txt -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="circle-check" viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="10" />
@@ -85,29 +85,30 @@
     <article>
       <h2><svg aria-hidden="true"><use href="#circle-check"/></svg>Confirmed only</h2>
       <p>Only times announced by Wynncraft. Events may appear just before they start.</p>
-      <a class="subscribe" href="/annihilation-confirmed.ics" aria-label="Subscribe to confirmed events only"><svg width="20" height="20" aria-hidden="true"><use href="#calendar-plus"/></svg>Subscribe</a>
-      <div class="url"><a href="/annihilation-confirmed.ics">/annihilation-confirmed.ics</a><button hidden aria-live="polite"><svg width="16" height="16" aria-hidden="true"><use href="#copy"/></svg><span>Copy URL</span></button></div>
+      <a class="subscribe" href="./annihilation-confirmed.ics" aria-label="Subscribe to confirmed events only"><svg width="20" height="20" aria-hidden="true"><use href="#calendar-plus"/></svg>Subscribe</a>
+      <div class="url"><a href="./annihilation-confirmed.ics">./annihilation-confirmed.ics</a><button hidden aria-live="polite"><svg width="16" height="16" aria-hidden="true"><use href="#copy"/></svg><span>Copy URL</span></button></div>
     </article>
     <article>
       <h2><svg aria-hidden="true"><use href="#sparkles"/></svg>With predictions</h2>
       <p>Confirmed events plus the next predicted start. Estimates can be off by hours.</p>
-      <a class="subscribe" href="/annihilation.ics" aria-label="Subscribe with predictions"><svg width="20" height="20" aria-hidden="true"><use href="#calendar-plus"/></svg>Subscribe</a>
-      <div class="url"><a href="/annihilation.ics">/annihilation.ics</a><button hidden aria-live="polite"><svg width="16" height="16" aria-hidden="true"><use href="#copy"/></svg><span>Copy URL</span></button></div>
+      <a class="subscribe" href="./annihilation.ics" aria-label="Subscribe with predictions"><svg width="20" height="20" aria-hidden="true"><use href="#calendar-plus"/></svg>Subscribe</a>
+      <div class="url"><a href="./annihilation.ics">./annihilation.ics</a><button hidden aria-live="polite"><svg width="16" height="16" aria-hidden="true"><use href="#copy"/></svg><span>Copy URL</span></button></div>
     </article>
   </div>
   <details>
-    <summary>How do I subscribe if my calendar doesn’t open?</summary>
-    <p>Copy the URL for your chosen feed. In your calendar app, look for “Subscribe from web” or “From URL”, paste the link and confirm. Importing an ICS file once won’t give you updates.</p>
+    <summary>What if my calendar doesn’t open or warns about an insecure connection?</summary>
+    <p>Cancel any insecure connection prompt. Copy the feed URL and check that it starts with https://. In your calendar app, look for “Subscribe from web” or “From URL”, paste the link and confirm. Importing an ICS file once won’t give you updates.</p>
     <p>The probe checks Wynncraft every two minutes. Your calendar app controls how often it refreshes, so changes may arrive late.</p>
   </details>
   <footer>Unofficial fan project</footer>
 </main>
 <script>
+  const scheme = location.protocol === 'https:' ? 'webcals:' : 'webcal:';
   for (const card of document.querySelectorAll('article')) {
     const link = card.querySelector('.url a');
     const button = card.querySelector('button');
     link.textContent = link.href;
-    card.querySelector('.subscribe').href = 'webcal://' + location.host + link.pathname;
+    card.querySelector('.subscribe').href = link.href.replace(link.protocol, scheme);
     if (!navigator.clipboard) continue;
     const label = button.querySelector('span');
     button.hidden = false;

@@ -16,7 +16,7 @@ Open the [subscription page](http://localhost:8080/) and choose one feed to avoi
 - [Confirmed events only](http://localhost:8080/annihilation-confirmed.ics)
 - [Confirmed events and predictions](http://localhost:8080/annihilation.ics)
 
-For subscriptions, use your deployment’s HTTPS URL. Anyone with access to the URL can read the event history.
+For subscriptions, use your deployment’s HTTPS URL. If nginx serves the app under a subpath, redirect the bare path to its trailing-slash URL and strip the prefix when proxying to the app. Anyone with access to the URL can read the event history.
 
 ## Test
 
