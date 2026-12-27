@@ -1,0 +1,23 @@
+# Wynncraft Annihilation Probe
+
+Polls Wynncraft every two minutes and serves a calendar of confirmed Prelude to Annihilation events and one tentative forecast. Predictions can be off by hours, and calendar apps may refresh too late to show corrections.
+
+## Run locally
+
+Requires Go 1.22+ and PostgreSQL. The probe applies [migrations](migrations/README.md) on startup. Its database role must be able to create tables and alter, read, and write the events table.
+
+```sh
+export DATABASE_URL='postgres://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require'
+go run .
+```
+
+Open [the calendar feed](http://localhost:8080/annihilation.ics) or subscribe using your deployment’s HTTPS URL. Anyone with access to the URL can read the event history.
+
+## Test
+
+```sh
+go test ./...
+go vet ./...
+```
+
+For integration tests, set `TEST_DATABASE_URL` to a disposable PostgreSQL database where the test role can create schemas.
