@@ -1,0 +1,16 @@
+# Local configuration
+.env
+.env.*
+!.env.example
+/load
+
+# Go builds and tests
+/annihilation-probe
+/annihilation-probe.exe
+/bin/
+*.test
+/coverage.out
+/coverage.html
+
+# macOS
+.DS_Store
