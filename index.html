@@ -106,12 +106,11 @@
   <footer>Unofficial fan project · Not affiliated with Wynncraft</footer>
 </main>
 <script>
-  const scheme = location.protocol === 'https:' ? 'webcals:' : 'webcal:';
   for (const card of document.querySelectorAll('article')) {
     const link = card.querySelector('.url a');
     const button = card.querySelector('button');
     link.textContent = link.href;
-    card.querySelector('.subscribe').href = link.href.replace(link.protocol, scheme);
+    card.querySelector('.subscribe').href = link.href.replace(link.protocol, 'webcal:');
     if (!navigator.clipboard) continue;
     const label = button.querySelector('span');
     button.hidden = false;
