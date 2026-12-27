@@ -11,7 +11,12 @@ export DATABASE_URL='postgres://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
 go run .
 ```
 
-Open [the calendar feed](http://localhost:8080/annihilation.ics) or subscribe using your deployment’s HTTPS URL. Anyone with access to the URL can read the event history.
+Choose one feed to avoid duplicate events.
+
+- [Confirmed events only](http://localhost:8080/annihilation-confirmed.ics)
+- [Confirmed events and predictions](http://localhost:8080/annihilation.ics)
+
+For subscriptions, use your deployment’s HTTPS URL. Anyone with access to the URL can read the event history.
 
 ## Test
 

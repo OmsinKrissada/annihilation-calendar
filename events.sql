@@ -2,6 +2,7 @@
 SELECT starts_at AS "start", first_seen_at AS first_seen,
        COALESCE(calendar_uid, '')::text AS uid, tentative
 FROM annihilation_events
+WHERE sqlc.arg(include_predictions)::boolean OR NOT tentative
 ORDER BY starts_at;
 
 -- name: IsConfirmed :one

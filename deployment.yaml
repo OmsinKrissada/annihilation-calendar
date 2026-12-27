@@ -91,3 +91,10 @@ spec:
 #                 name: annihilation-probe
 #                 port:
 #                   number: 80
+#           - path: /annihilation-confirmed.ics
+#             pathType: Exact
+#             backend:
+#               service:
+#                 name: annihilation-probe
+#                 port:
+#                   number: 80

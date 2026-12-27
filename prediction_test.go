@@ -130,10 +130,11 @@ func testPredictionPostgres(t *testing.T, legacy bool) {
 		require.Equal(t, wantConfirmed, c)
 		require.Equal(t, wantTentative, p)
 	}
-	feed := func() string {
+	mux := routes(db)
+	feed := func(path string) string {
 		t.Helper()
 		w := httptest.NewRecorder()
-		calendarHandler(db)(w, httptest.NewRequest("GET", "/annihilation.ics", nil))
+		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		return w.Body.String()
 	}
@@ -143,11 +144,16 @@ func testPredictionPostgres(t *testing.T, legacy bool) {
 	first, uid := pending()
 	require.NotEmpty(t, uid)
 	require.Equal(t, base.Add(72*time.Hour), first.UTC())
-	before := feed()
+	before := feed("/annihilation.ics")
 	originalUID := fmt.Sprintf("UID:annihilation-%d-%09d@wynncraft-probe", base.Unix(), base.Nanosecond())
 	require.Contains(t, before, originalUID)
 	require.Contains(t, before, "UID:"+uid)
 	require.Contains(t, before, "STATUS:TENTATIVE")
+
+	confirmed := feed("/annihilation-confirmed.ics")
+	require.Contains(t, confirmed, originalUID)
+	require.NotContains(t, confirmed, "UID:"+uid)
+	require.NotContains(t, confirmed, "STATUS:TENTATIVE")
 
 	// Repeated empty polls and repeated confirmed schedules are idempotent.
 	sync(nil, base.Add(2*time.Hour))
@@ -161,9 +167,14 @@ func testPredictionPostgres(t *testing.T, legacy bool) {
 	second, secondUID := pending()
 	require.Equal(t, actual.Add(74*time.Hour).UTC(), second.UTC())
 	require.NotEqual(t, uid, secondUID)
-	after := feed()
+	after := feed("/annihilation.ics")
 	require.Equal(t, 1, strings.Count(after, "UID:"+uid+"\r\n"))
 	require.Contains(t, after, "SEQUENCE:1\r\nSTATUS:CONFIRMED")
+
+	confirmed = feed("/annihilation-confirmed.ics")
+	require.Contains(t, confirmed, "UID:"+uid)
+	require.Equal(t, 2, strings.Count(confirmed, "STATUS:CONFIRMED"))
+	require.NotContains(t, confirmed, "STATUS:TENTATIVE")
 
 	// A missed estimate is discarded and never counted as confirmed history.
 	sync(nil, second.Add(25*time.Hour))

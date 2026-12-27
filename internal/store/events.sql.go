@@ -104,6 +104,7 @@ const listCalendarEvents = `-- name: ListCalendarEvents :many
 SELECT starts_at AS "start", first_seen_at AS first_seen,
        COALESCE(calendar_uid, '')::text AS uid, tentative
 FROM annihilation_events
+WHERE $1::boolean OR NOT tentative
 ORDER BY starts_at
 `
 
@@ -114,8 +115,8 @@ type ListCalendarEventsRow struct {
 	Tentative bool
 }
 
-func (q *Queries) ListCalendarEvents(ctx context.Context) ([]ListCalendarEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listCalendarEvents)
+func (q *Queries) ListCalendarEvents(ctx context.Context, includePredictions bool) ([]ListCalendarEventsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCalendarEvents, includePredictions)
 	if err != nil {
 		return nil, err
 	}

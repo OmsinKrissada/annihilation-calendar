@@ -114,22 +114,41 @@ func renderCalendar(events []calendarEvent) string {
 	return b.String()
 }
 
-func calendarHandler(db *sql.DB) http.HandlerFunc {
+func calendarHandler(db *sql.DB, includePredictions bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		events, err := store.New(db).ListCalendarEvents(ctx)
+		events, err := store.New(db).ListCalendarEvents(ctx, includePredictions)
 		if err != nil {
 			log.Printf("calendar error=%q", err)
 			http.Error(w, "Calendar unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
-		w.Header().Set("Content-Disposition", "inline; filename=annihilation.ics")
+		w.Header().Set("Content-Disposition", "inline; filename="+strings.TrimPrefix(r.URL.Path, "/"))
 		w.Header().Set("Cache-Control", "no-cache")
 		fmt.Fprint(w, renderCalendar(events))
 		log.Printf("calendar method=%s events=%d", r.Method, len(events))
 	}
+}
+
+func routes(db *sql.DB) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /annihilation.ics", calendarHandler(db, true))
+	mux.HandleFunc("GET /annihilation-confirmed.ics", calendarHandler(db, false))
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.PingContext(ctx); err != nil {
+			http.Error(w, "Database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	return mux
 }
 
 func main() {
@@ -163,23 +182,9 @@ func main() {
 		}
 	}()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /annihilation.ics", calendarHandler(db))
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		if err := db.PingContext(ctx); err != nil {
-			http.Error(w, "Database unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
 	server := &http.Server{
 		Addr:              ":8080",
-		Handler:           mux,
+		Handler:           routes(db),
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      15 * time.Second,
 	}
