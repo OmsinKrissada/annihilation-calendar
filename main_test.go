@@ -72,3 +72,23 @@ func TestRenderCalendar(t *testing.T) {
 	require.NotContains(t, renderCalendar(nil), "BEGIN:VEVENT")
 	require.Equal(t, got, renderCalendar([]calendarEvent{event}))
 }
+
+func TestHomePage(t *testing.T) {
+	mux := routes(nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "text/html; charset=utf-8", w.Header().Get("Content-Type"))
+	require.Contains(t, w.Body.String(), `href="/annihilation.ics"`)
+	require.Contains(t, w.Body.String(), `href="/annihilation-confirmed.ics"`)
+
+	require.Contains(t, w.Body.String(), `src="/assets/portal.webp"`)
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/assets/portal.webp", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "image/webp", w.Header().Get("Content-Type"))
+
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/missing", nil))
+	require.Equal(t, http.StatusNotFound, w.Code)
+}

@@ -11,7 +11,7 @@ export DATABASE_URL='postgres://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
 go run .
 ```
 
-Choose one feed to avoid duplicate events.
+Open the [subscription page](http://localhost:8080/) and choose one feed to avoid duplicate events.
 
 - [Confirmed events only](http://localhost:8080/annihilation-confirmed.ics)
 - [Confirmed events and predictions](http://localhost:8080/annihilation.ics)

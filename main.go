@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -132,8 +133,14 @@ func calendarHandler(db *sql.DB, includePredictions bool) http.HandlerFunc {
 	}
 }
 
+//go:embed index.html assets
+var homepage embed.FS
+
 func routes(db *sql.DB) *http.ServeMux {
 	mux := http.NewServeMux()
+	static := http.FileServerFS(homepage)
+	mux.Handle("GET /{$}", static)
+	mux.Handle("GET /assets/{file}", static)
 	mux.HandleFunc("GET /annihilation.ics", calendarHandler(db, true))
 	mux.HandleFunc("GET /annihilation-confirmed.ics", calendarHandler(db, false))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
